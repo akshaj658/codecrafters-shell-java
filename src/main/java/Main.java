@@ -106,10 +106,7 @@ public class Main {
                     if (file.exists() && file.canExecute()) {
                         found = true;
 
-                        List<String> commandParts = new ArrayList<>(parts);
-                        commandParts.set(0, fullPath);
-
-                        ProcessBuilder pb = new ProcessBuilder(commandParts);
+                        ProcessBuilder pb = new ProcessBuilder(parts);
                         pb.directory(currentDirectory);
                         if (stdoutRedirect == null) {
                             pb.inheritIO();
