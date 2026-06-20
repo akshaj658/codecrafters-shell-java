@@ -238,12 +238,8 @@ public class Main {
 
     private static boolean completeRegistered(StringBuilder input, Terminal terminal, Map<String, String> completionSpecs) throws Exception {
         String text = input.toString();
-        if (!text.endsWith(" ")) {
-            return false;
-        }
-
         List<String> parts = parseArguments(text);
-        if (parts.size() != 1) {
+        if (parts.isEmpty()) {
             return false;
         }
 
@@ -252,7 +248,19 @@ public class Main {
             return false;
         }
 
-        Process process = new ProcessBuilder(completerScript)
+        int prefixStart = input.length();
+        while (prefixStart > 0 && !Character.isWhitespace(input.charAt(prefixStart - 1))) {
+            prefixStart--;
+        }
+        String currentWord = input.substring(prefixStart);
+        String previousWord = "";
+        if (!text.endsWith(" ") && parts.size() > 1) {
+            previousWord = parts.size() > 2 ? parts.get(parts.size() - 2) : "";
+        } else if (text.endsWith(" ") && parts.size() > 1) {
+            previousWord = parts.get(parts.size() - 1);
+        }
+
+        Process process = new ProcessBuilder(completerScript, parts.get(0), currentWord, previousWord)
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();
         String candidate;
@@ -267,7 +275,12 @@ public class Main {
             return true;
         }
 
-        String completion = candidate + " ";
+        String completion;
+        if (candidate.startsWith(currentWord)) {
+            completion = candidate.substring(currentWord.length()) + " ";
+        } else {
+            completion = candidate + " ";
+        }
         input.append(completion);
         terminal.writer().print(completion);
         terminal.writer().flush();
