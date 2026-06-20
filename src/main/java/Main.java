@@ -12,9 +12,11 @@ public class Main {
             if (input.equals("exit")) {
                 break;
             }
+
             else if (input.startsWith("echo ")) {
                 System.out.println(input.substring(5));
             }
+
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5);
 
@@ -42,8 +44,36 @@ public class Main {
                     }
                 }
             }
+
             else {
-                System.out.println(input + ": command not found");
+                String[] parts = input.split(" ");
+                String command = parts[0];
+
+                String pathEnv = System.getenv("PATH");
+                String[] dirs = pathEnv.split(File.pathSeparator);
+
+                boolean found = false;
+
+                for (String dir : dirs) {
+                    String fullPath = dir + File.separator + command;
+                    File file = new File(fullPath);
+
+                    if (file.exists() && file.canExecute()) {
+                        found = true;
+
+                        ProcessBuilder pb = new ProcessBuilder(parts);
+                        pb.inheritIO();
+
+                        Process process = pb.start();
+                        process.waitFor();
+
+                        break;
+                    }
+                }
+
+                if (!found) {
+                    System.out.println(input + ": command not found");
+                }
             }
         }
     }
