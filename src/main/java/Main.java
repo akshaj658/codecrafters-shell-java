@@ -260,9 +260,14 @@ public class Main {
             previousWord = parts.get(parts.size() - 1);
         }
 
-        Process process = new ProcessBuilder(completerScript, parts.get(0), currentWord, previousWord)
-                .redirectError(ProcessBuilder.Redirect.INHERIT)
-                .start();
+        ProcessBuilder pb = new ProcessBuilder(completerScript, parts.get(0), currentWord, previousWord);
+        Map<String, String> env = pb.environment();
+        String compLine = input.toString();
+        int compPoint = compLine.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        env.put("COMP_LINE", compLine);
+        env.put("COMP_POINT", String.valueOf(compPoint));
+
+        Process process = pb.redirectError(ProcessBuilder.Redirect.INHERIT).start();
         String candidate;
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
             candidate = reader.readLine();
