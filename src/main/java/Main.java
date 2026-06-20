@@ -4,6 +4,7 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
+        File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
 
         while (true) {
             System.out.print("$ ");
@@ -18,13 +19,24 @@ public class Main {
             }
 
             else if (input.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory.getPath());
+            }
+
+            else if (input.startsWith("cd ")) {
+                String arg = input.substring(3);
+                File nextDirectory = new File(arg);
+
+                if (nextDirectory.exists() && nextDirectory.isDirectory()) {
+                    currentDirectory = nextDirectory.getAbsoluteFile();
+                } else {
+                    System.out.println("cd: " + arg + ": No such file or directory");
+                }
             }
 
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5);
 
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")) {
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
                     String pathEnv = System.getenv("PATH");
@@ -66,6 +78,7 @@ public class Main {
                         found = true;
 
                         ProcessBuilder pb = new ProcessBuilder(parts);
+                        pb.directory(currentDirectory);
                         pb.inheritIO();
 
                         Process process = pb.start();
