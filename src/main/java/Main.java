@@ -194,6 +194,7 @@ public class Main {
         StringBuilder input = new StringBuilder();
         String pendingCompletionPrefix = null;
         String pendingFilenamePrefix = null;
+        String pendingRegisteredPrefix = null;
         terminal.writer().print("$ ");
         terminal.writer().flush();
 
@@ -208,15 +209,19 @@ public class Main {
                 return input.toString();
             } else if (ch == '\t') {
                 if (containsWhitespace(input)) {
-                    if (completeRegistered(input, terminal, completionSpecs)) {
+                    String nextRegisteredPrefix = completeRegistered(input, terminal, completionSpecs, pendingRegisteredPrefix);
+                    if (nextRegisteredPrefix != null) {
+                        pendingRegisteredPrefix = nextRegisteredPrefix;
                         pendingFilenamePrefix = null;
                     } else {
                         pendingFilenamePrefix = completeFilename(input, terminal, currentDirectory, pendingFilenamePrefix);
+                        pendingRegisteredPrefix = null;
                     }
                     pendingCompletionPrefix = null;
                 } else {
                     pendingCompletionPrefix = completeCommand(input, terminal, pendingCompletionPrefix);
                     pendingFilenamePrefix = null;
+                    pendingRegisteredPrefix = null;
                 }
             } else if (ch == 127 || ch == 8) {
                 if (input.length() > 0) {
@@ -226,26 +231,28 @@ public class Main {
                 }
                 pendingCompletionPrefix = null;
                 pendingFilenamePrefix = null;
+                pendingRegisteredPrefix = null;
             } else {
                 input.append((char) ch);
                 terminal.writer().print((char) ch);
                 terminal.writer().flush();
                 pendingCompletionPrefix = null;
                 pendingFilenamePrefix = null;
+                pendingRegisteredPrefix = null;
             }
         }
     }
 
-    private static boolean completeRegistered(StringBuilder input, Terminal terminal, Map<String, String> completionSpecs) throws Exception {
+    private static String completeRegistered(StringBuilder input, Terminal terminal, Map<String, String> completionSpecs, String pendingRegisteredPrefix) throws Exception {
         String text = input.toString();
         List<String> parts = parseArguments(text);
         if (parts.isEmpty()) {
-            return false;
+            return null;
         }
 
         String completerScript = completionSpecs.get(parts.get(0));
         if (completerScript == null) {
-            return false;
+            return null;
         }
 
         int prefixStart = input.length();
@@ -268,28 +275,51 @@ public class Main {
         env.put("COMP_POINT", String.valueOf(compPoint));
 
         Process process = pb.redirectError(ProcessBuilder.Redirect.INHERIT).start();
-        String candidate;
+        List<String> candidates = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-            candidate = reader.readLine();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.isEmpty()) {
+                    candidates.add(line);
+                }
+            }
         }
         process.waitFor();
 
-        if (candidate == null || candidate.isEmpty()) {
+        if (candidates.isEmpty()) {
             terminal.writer().print('\007');
             terminal.writer().flush();
-            return true;
+            return "";
         }
 
-        String completion;
-        if (candidate.startsWith(currentWord)) {
-            completion = candidate.substring(currentWord.length()) + " ";
-        } else {
-            completion = candidate + " ";
+        if (candidates.size() == 1) {
+            String candidate = candidates.get(0);
+            String completion;
+            if (candidate.startsWith(currentWord)) {
+                completion = candidate.substring(currentWord.length()) + " ";
+            } else {
+                completion = candidate + " ";
+            }
+            input.append(completion);
+            terminal.writer().print(completion);
+            terminal.writer().flush();
+            return "";
         }
-        input.append(completion);
-        terminal.writer().print(completion);
-        terminal.writer().flush();
-        return true;
+
+        // Multiple candidates
+        String token = text;
+        if (token.equals(pendingRegisteredPrefix)) {
+            Collections.sort(candidates);
+            terminal.writer().println();
+            terminal.writer().println(String.join("  ", candidates));
+            terminal.writer().print("$ " + input);
+            terminal.writer().flush();
+            return "";
+        } else {
+            terminal.writer().print('\007');
+            terminal.writer().flush();
+            return token;
+        }
     }
 
     private static boolean containsWhitespace(StringBuilder input) {
