@@ -263,6 +263,21 @@ public class Main {
             return null;
         }
 
+        if (matches.size() > 1) {
+            List<String> matchNames = new ArrayList<>();
+            for (File file : matches) {
+                matchNames.add(file.getName());
+            }
+            String commonPrefix = longestCommonPrefix(matchNames);
+            if (commonPrefix.length() > namePrefix.length()) {
+                String completion = commonPrefix.substring(namePrefix.length());
+                input.append(completion);
+                terminal.writer().print(completion);
+                terminal.writer().flush();
+                return null;
+            }
+        }
+
         if (matches.size() > 1 && token.equals(pendingFilenamePrefix)) {
             List<String> displayNames = new ArrayList<>();
             for (File file : matches) {
