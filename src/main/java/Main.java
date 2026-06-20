@@ -307,6 +307,15 @@ public class Main {
         }
 
         // Multiple candidates
+        String lcp = longestCommonPrefix(candidates);
+        if (lcp.startsWith(currentWord) && lcp.length() > currentWord.length()) {
+            String completion = lcp.substring(currentWord.length());
+            input.append(completion);
+            terminal.writer().print(completion);
+            terminal.writer().flush();
+            return "";
+        }
+
         String token = text;
         if (token.equals(pendingRegisteredPrefix)) {
             Collections.sort(candidates);
