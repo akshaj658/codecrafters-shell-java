@@ -3,8 +3,10 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
@@ -15,6 +17,7 @@ public class Main {
         Terminal terminal = TerminalBuilder.builder().system(true).build();
         Attributes originalAttributes = terminal.enterRawMode();
         File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
+        Map<String, String> completionSpecs = new HashMap<>();
 
         try {
             while (true) {
@@ -72,7 +75,15 @@ public class Main {
 
             else if (command.equals("complete")) {
                 if (parts.size() > 2 && parts.get(1).equals("-p")) {
-                    writeOutput("complete: " + parts.get(2) + ": no completion specification", stdoutRedirect, appendStdout);
+                    String completionCommand = parts.get(2);
+                    String completerScript = completionSpecs.get(completionCommand);
+                    if (completerScript == null) {
+                        writeOutput("complete: " + completionCommand + ": no completion specification", stdoutRedirect, appendStdout);
+                    } else {
+                        writeOutput("complete -C '" + completerScript + "' " + completionCommand, stdoutRedirect, appendStdout);
+                    }
+                } else if (parts.size() > 3 && parts.get(1).equals("-C")) {
+                    completionSpecs.put(parts.get(3), parts.get(2));
                 }
             }
 
