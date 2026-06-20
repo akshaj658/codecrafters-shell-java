@@ -114,32 +114,22 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Find the last two running job indices for markers
-                int currentIndex = -1;  // most recent (+)
-                int previousIndex = -1; // second most recent (-)
-                for (int i = jobsList.size() - 1; i >= 0; i--) {
-                    if (jobsList.get(i).process.isAlive()) {
-                        if (currentIndex == -1) {
-                            currentIndex = i;
-                        } else if (previousIndex == -1) {
-                            previousIndex = i;
-                            break;
-                        }
-                    }
-                }
+                // Markers are based on position in the full current list:
+                // highest index = "+", second highest = "-", rest = " "
+                int lastIdx = jobsList.size() - 1;
+                int secondLastIdx = jobsList.size() - 2;
 
                 List<Job> doneJobs = new ArrayList<>();
                 for (int i = 0; i < jobsList.size(); i++) {
                     Job job = jobsList.get(i);
+                    String marker;
+                    if (i == lastIdx) marker = "+";
+                    else if (i == secondLastIdx) marker = "-";
+                    else marker = " ";
+
                     if (job.process.isAlive()) {
-                        String marker;
-                        if (i == currentIndex) marker = "+";
-                        else if (i == previousIndex) marker = "-";
-                        else marker = " ";
                         writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
                     } else {
-                        // Job has exited - show as Done (strip trailing " &" from command)
-                        String marker = (i == currentIndex || (currentIndex == -1 && i == jobsList.size() - 1)) ? "+" : " ";
                         String doneCommand = job.command.endsWith(" &") ? job.command.substring(0, job.command.length() - 2) : job.command;
                         writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Done", doneCommand), stdoutRedirect, appendStdout);
                         doneJobs.add(job);
