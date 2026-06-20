@@ -114,7 +114,21 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Empty implementation
+                int lastRunningIndex = -1;
+                for (int i = jobsList.size() - 1; i >= 0; i--) {
+                    if (jobsList.get(i).process.isAlive()) {
+                        lastRunningIndex = i;
+                        break;
+                    }
+                }
+
+                for (int i = 0; i < jobsList.size(); i++) {
+                    Job job = jobsList.get(i);
+                    if (job.process.isAlive()) {
+                        String marker = (i == lastRunningIndex) ? "+" : " ";
+                        writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
+                    }
+                }
             }
 
             else if (command.equals("cd") && parts.size() > 1) {
@@ -201,7 +215,7 @@ public class Main {
                         if (isBackground) {
                             long pid = process.pid();
                             int jobNumber = jobsList.size() + 1;
-                            String commandString = String.join(" ", parts);
+                            String commandString = String.join(" ", parts) + " &";
                             jobsList.add(new Job(jobNumber, pid, commandString, "Running", process));
                             System.out.println("[" + jobNumber + "] " + pid);
                         } else {
