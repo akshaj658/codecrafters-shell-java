@@ -246,7 +246,7 @@ public class Main {
             return;
         }
 
-        String match = null;
+        File match = null;
         for (File file : files) {
             if (file.getName().startsWith(namePrefix)) {
                 if (match != null) {
@@ -254,7 +254,7 @@ public class Main {
                     terminal.writer().flush();
                     return;
                 }
-                match = file.getName();
+                match = file;
             }
         }
 
@@ -264,8 +264,13 @@ public class Main {
             return;
         }
 
-        String completedToken = pathPrefix + match;
-        String completion = completedToken.substring(token.length()) + " ";
+        String completedToken = pathPrefix + match.getName();
+        String completion = completedToken.substring(token.length());
+        if (match.isDirectory()) {
+            completion += "/";
+        } else {
+            completion += " ";
+        }
         input.append(completion);
         terminal.writer().print(completion);
         terminal.writer().flush();
