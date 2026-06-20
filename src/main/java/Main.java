@@ -2,6 +2,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -172,6 +173,7 @@ public class Main {
 
     private static String readInputLine(Terminal terminal) throws IOException {
         StringBuilder input = new StringBuilder();
+        String pendingCompletionPrefix = null;
         terminal.writer().print("$ ");
         terminal.writer().flush();
 
@@ -185,54 +187,63 @@ public class Main {
                 terminal.writer().flush();
                 return input.toString();
             } else if (ch == '\t') {
-                completeBuiltin(input, terminal);
+                pendingCompletionPrefix = completeCommand(input, terminal, pendingCompletionPrefix);
             } else if (ch == 127 || ch == 8) {
                 if (input.length() > 0) {
                     input.deleteCharAt(input.length() - 1);
                     terminal.writer().print("\b \b");
                     terminal.writer().flush();
                 }
+                pendingCompletionPrefix = null;
             } else {
                 input.append((char) ch);
                 terminal.writer().print((char) ch);
                 terminal.writer().flush();
+                pendingCompletionPrefix = null;
             }
         }
     }
 
-    private static void completeBuiltin(StringBuilder input, Terminal terminal) {
+    private static String completeCommand(StringBuilder input, Terminal terminal, String pendingCompletionPrefix) {
         for (int i = 0; i < input.length(); i++) {
             if (Character.isWhitespace(input.charAt(i))) {
-                return;
+                return null;
             }
         }
 
         if (input.isEmpty()) {
-            return;
+            return null;
         }
 
         String prefix = input.toString();
-        String match = null;
+        List<String> matches = new ArrayList<>();
         for (String command : completionCandidates()) {
             if (command.startsWith(prefix)) {
-                if (match != null) {
-                    terminal.writer().print('\007');
-                    terminal.writer().flush();
-                    return;
-                }
-                match = command;
+                matches.add(command);
             }
         }
 
-        if (match != null) {
+        if (matches.size() == 1) {
+            String match = matches.get(0);
             String completion = match.substring(prefix.length()) + " ";
             input.append(completion);
             terminal.writer().print(completion);
             terminal.writer().flush();
-        } else {
-            terminal.writer().print('\007');
-            terminal.writer().flush();
+            return null;
         }
+
+        if (matches.size() > 1 && prefix.equals(pendingCompletionPrefix)) {
+            Collections.sort(matches);
+            terminal.writer().println();
+            terminal.writer().println(String.join("  ", matches));
+            terminal.writer().print("$ " + input);
+            terminal.writer().flush();
+            return null;
+        }
+
+        terminal.writer().print('\007');
+        terminal.writer().flush();
+        return matches.size() > 1 ? prefix : null;
     }
 
     private static Set<String> completionCandidates() {
