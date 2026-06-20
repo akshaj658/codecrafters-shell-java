@@ -25,9 +25,12 @@ public class Main {
             else if (input.startsWith("cd ")) {
                 String arg = input.substring(3);
                 File nextDirectory = new File(arg);
+                if (!nextDirectory.isAbsolute()) {
+                    nextDirectory = new File(currentDirectory, arg);
+                }
 
                 if (nextDirectory.exists() && nextDirectory.isDirectory()) {
-                    currentDirectory = nextDirectory.getAbsoluteFile();
+                    currentDirectory = nextDirectory.getCanonicalFile();
                 } else {
                     System.out.println("cd: " + arg + ": No such file or directory");
                 }
