@@ -14,17 +14,28 @@ public class Main {
             String input = sc.nextLine();
             List<String> parts = parseArguments(input);
             File stdoutRedirect = null;
+            File stderrRedirect = null;
 
             for (int i = 0; i < parts.size() - 1; i++) {
-                if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
-                    stdoutRedirect = new File(parts.get(i + 1));
-                    if (!stdoutRedirect.isAbsolute()) {
-                        stdoutRedirect = new File(currentDirectory, parts.get(i + 1));
+                String part = parts.get(i);
+                if (part.equals(">") || part.equals("1>") || part.equals("2>")) {
+                    File redirectTarget = new File(parts.get(i + 1));
+                    if (!redirectTarget.isAbsolute()) {
+                        redirectTarget = new File(currentDirectory, parts.get(i + 1));
+                    }
+                    if (part.equals("2>")) {
+                        stderrRedirect = redirectTarget;
+                    } else {
+                        stdoutRedirect = redirectTarget;
                     }
                     parts.remove(i + 1);
                     parts.remove(i);
-                    break;
+                    i--;
                 }
+            }
+
+            if (stderrRedirect != null) {
+                truncateFile(stderrRedirect);
             }
 
             if (parts.isEmpty()) {
@@ -108,12 +119,16 @@ public class Main {
 
                         ProcessBuilder pb = new ProcessBuilder(parts);
                         pb.directory(currentDirectory);
+                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         if (stdoutRedirect == null) {
-                            pb.inheritIO();
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         } else {
-                            pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                             pb.redirectOutput(stdoutRedirect);
+                        }
+                        if (stderrRedirect == null) {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else {
+                            pb.redirectError(stderrRedirect);
                         }
 
                         Process process = pb.start();
@@ -127,6 +142,11 @@ public class Main {
                     System.out.println(input + ": command not found");
                 }
             }
+        }
+    }
+
+    private static void truncateFile(File file) throws Exception {
+        try (PrintStream ignored = new PrintStream(file)) {
         }
     }
 
