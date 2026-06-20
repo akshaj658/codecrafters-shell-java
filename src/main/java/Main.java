@@ -7,6 +7,9 @@ import org.jline.reader.Completer;
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.ParsedLine;
+import org.jline.reader.Parser;
+import org.jline.reader.Parser.ParseContext;
 import org.jline.reader.UserInterruptException;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
@@ -29,6 +32,7 @@ public class Main {
         LineReader lineReader = LineReaderBuilder.builder()
                 .terminal(terminal)
                 .completer(builtinCompleter)
+                .parser(new RawParser())
                 .build();
         File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
 
@@ -179,6 +183,52 @@ public class Main {
                     System.out.println(input + ": command not found");
                 }
             }
+        }
+    }
+
+    private static class RawParser implements Parser {
+        @Override
+        public ParsedLine parse(String line, int cursor, ParseContext context) {
+            return new ParsedLine() {
+                @Override
+                public String word() {
+                    int start = wordCursorStart(line, cursor);
+                    return line.substring(start, cursor);
+                }
+
+                @Override
+                public int wordCursor() {
+                    return cursor - wordCursorStart(line, cursor);
+                }
+
+                @Override
+                public int wordIndex() {
+                    return line.substring(0, wordCursorStart(line, cursor)).trim().isEmpty() ? 0 : 1;
+                }
+
+                @Override
+                public List<String> words() {
+                    return List.of(word());
+                }
+
+                @Override
+                public String line() {
+                    return line;
+                }
+
+                @Override
+                public int cursor() {
+                    return cursor;
+                }
+            };
+        }
+
+        private int wordCursorStart(String line, int cursor) {
+            int start = cursor;
+            while (start > 0 && !Character.isWhitespace(line.charAt(start - 1))) {
+                start--;
+            }
+            return start;
         }
     }
 
