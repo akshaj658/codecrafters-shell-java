@@ -14,11 +14,12 @@ public class Main {
             String input = sc.nextLine();
             List<String> parts = parseArguments(input);
             File stdoutRedirect = null;
+            boolean appendStdout = false;
             File stderrRedirect = null;
 
             for (int i = 0; i < parts.size() - 1; i++) {
                 String part = parts.get(i);
-                if (part.equals(">") || part.equals("1>") || part.equals("2>")) {
+                if (part.equals(">") || part.equals("1>") || part.equals("2>") || part.equals(">>") || part.equals("1>>")) {
                     File redirectTarget = new File(parts.get(i + 1));
                     if (!redirectTarget.isAbsolute()) {
                         redirectTarget = new File(currentDirectory, parts.get(i + 1));
@@ -27,6 +28,7 @@ public class Main {
                         stderrRedirect = redirectTarget;
                     } else {
                         stdoutRedirect = redirectTarget;
+                        appendStdout = part.equals(">>") || part.equals("1>>");
                     }
                     parts.remove(i + 1);
                     parts.remove(i);
@@ -49,11 +51,11 @@ public class Main {
             }
 
             else if (command.equals("echo")) {
-                writeOutput(String.join(" ", parts.subList(1, parts.size())), stdoutRedirect);
+                writeOutput(String.join(" ", parts.subList(1, parts.size())), stdoutRedirect, appendStdout);
             }
 
             else if (command.equals("pwd")) {
-                writeOutput(currentDirectory.getPath(), stdoutRedirect);
+                writeOutput(currentDirectory.getPath(), stdoutRedirect, appendStdout);
             }
 
             else if (command.equals("cd") && parts.size() > 1) {
@@ -80,7 +82,7 @@ public class Main {
                 String arg = parts.get(1);
 
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
-                    writeOutput(arg + " is a shell builtin", stdoutRedirect);
+                    writeOutput(arg + " is a shell builtin", stdoutRedirect, appendStdout);
                 } else {
                     String pathEnv = System.getenv("PATH");
                     String[] dirs = pathEnv.split(File.pathSeparator);
@@ -92,7 +94,7 @@ public class Main {
                         File file = new File(fullPath);
 
                         if (file.exists() && file.canExecute()) {
-                            writeOutput(arg + " is " + fullPath, stdoutRedirect);
+                            writeOutput(arg + " is " + fullPath, stdoutRedirect, appendStdout);
                             found = true;
                             break;
                         }
@@ -122,6 +124,8 @@ public class Main {
                         pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
                         if (stdoutRedirect == null) {
                             pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        } else if (appendStdout) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirect));
                         } else {
                             pb.redirectOutput(stdoutRedirect);
                         }
@@ -150,13 +154,13 @@ public class Main {
         }
     }
 
-    private static void writeOutput(String output, File stdoutRedirect) throws Exception {
+    private static void writeOutput(String output, File stdoutRedirect, boolean append) throws Exception {
         if (stdoutRedirect == null) {
             System.out.println(output);
             return;
         }
 
-        try (PrintStream out = new PrintStream(stdoutRedirect)) {
+        try (PrintStream out = new PrintStream(new java.io.FileOutputStream(stdoutRedirect, append))) {
             out.println(output);
         }
     }
