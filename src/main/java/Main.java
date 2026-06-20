@@ -114,18 +114,27 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                int lastRunningIndex = -1;
+                // Find the last two running job indices
+                int currentIndex = -1;  // most recent (+)
+                int previousIndex = -1; // second most recent (-)
                 for (int i = jobsList.size() - 1; i >= 0; i--) {
                     if (jobsList.get(i).process.isAlive()) {
-                        lastRunningIndex = i;
-                        break;
+                        if (currentIndex == -1) {
+                            currentIndex = i;
+                        } else if (previousIndex == -1) {
+                            previousIndex = i;
+                            break;
+                        }
                     }
                 }
 
                 for (int i = 0; i < jobsList.size(); i++) {
                     Job job = jobsList.get(i);
                     if (job.process.isAlive()) {
-                        String marker = (i == lastRunningIndex) ? "+" : " ";
+                        String marker;
+                        if (i == currentIndex) marker = "+";
+                        else if (i == previousIndex) marker = "-";
+                        else marker = " ";
                         writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
                     }
                 }
