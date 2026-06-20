@@ -1,48 +1,22 @@
 import java.io.File;
+import java.io.IOException;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
-import org.jline.reader.Candidate;
-import org.jline.reader.Completer;
-import org.jline.reader.CompletingParsedLine;
-import org.jline.reader.EndOfFileException;
-import org.jline.reader.LineReader;
-import org.jline.reader.LineReaderBuilder;
-import org.jline.reader.Parser;
-import org.jline.reader.Parser.ParseContext;
-import org.jline.reader.UserInterruptException;
+import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        Completer builtinCompleter = (reader, line, candidates) -> {
-            if (line.wordIndex() != 0) {
-                return;
-            }
-
-            String word = line.word();
-            for (String builtin : List.of("echo", "exit")) {
-                if (builtin.startsWith(word)) {
-                    candidates.add(new Candidate(builtin, builtin, null, null, " ", null, true));
-                }
-            }
-        };
         Terminal terminal = TerminalBuilder.builder().system(true).build();
-        LineReader lineReader = LineReaderBuilder.builder()
-                .terminal(terminal)
-                .completer(builtinCompleter)
-                .parser(new RawParser())
-                .build();
+        Attributes originalAttributes = terminal.enterRawMode();
         File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
 
-        while (true) {
-            String input;
-            try {
-                input = lineReader.readLine("$ ");
-            } catch (UserInterruptException e) {
-                continue;
-            } catch (EndOfFileException e) {
+        try {
+            while (true) {
+            String input = readInputLine(terminal);
+            if (input == null) {
                 break;
             }
             List<String> parts = parseArguments(input);
@@ -184,76 +158,67 @@ public class Main {
                 }
             }
         }
-    }
-
-    private static class RawParser implements Parser {
-        @Override
-        public CompletingParsedLine parse(String line, int cursor, ParseContext context) {
-            return new CompletingParsedLine() {
-                @Override
-                public String word() {
-                    int start = wordCursorStart(line, cursor);
-                    return line.substring(start, cursor);
-                }
-
-                @Override
-                public int wordCursor() {
-                    return cursor - wordCursorStart(line, cursor);
-                }
-
-                @Override
-                public int wordIndex() {
-                    return line.substring(0, wordCursorStart(line, cursor)).trim().isEmpty() ? 0 : 1;
-                }
-
-                @Override
-                public List<String> words() {
-                    return List.of(word());
-                }
-
-                @Override
-                public String line() {
-                    return line;
-                }
-
-                @Override
-                public int cursor() {
-                    return cursor;
-                }
-
-                @Override
-                public CharSequence escape(CharSequence candidate, boolean complete) {
-                    return candidate;
-                }
-
-                @Override
-                public int rawWordCursor() {
-                    return wordCursor();
-                }
-
-                @Override
-                public int rawWordLength() {
-                    int start = wordCursorStart(line, cursor);
-                    int end = cursor;
-                    while (end < line.length() && !Character.isWhitespace(line.charAt(end))) {
-                        end++;
-                    }
-                    return end - start;
-                }
-            };
-        }
-
-        private int wordCursorStart(String line, int cursor) {
-            int start = cursor;
-            while (start > 0 && !Character.isWhitespace(line.charAt(start - 1))) {
-                start--;
-            }
-            return start;
+        } finally {
+            terminal.setAttributes(originalAttributes);
         }
     }
 
     private static void createOrTruncateFile(File file, boolean append) throws Exception {
         try (PrintStream ignored = new PrintStream(new java.io.FileOutputStream(file, append))) {
+        }
+    }
+
+    private static String readInputLine(Terminal terminal) throws IOException {
+        StringBuilder input = new StringBuilder();
+        terminal.writer().print("$ ");
+        terminal.writer().flush();
+
+        while (true) {
+            int ch = terminal.reader().read();
+
+            if (ch == -1 || ch == 4) {
+                return null;
+            } else if (ch == '\r' || ch == '\n') {
+                terminal.writer().println();
+                terminal.writer().flush();
+                return input.toString();
+            } else if (ch == '\t') {
+                completeBuiltin(input, terminal);
+            } else if (ch == 127 || ch == 8) {
+                if (input.length() > 0) {
+                    input.deleteCharAt(input.length() - 1);
+                    terminal.writer().print("\b \b");
+                    terminal.writer().flush();
+                }
+            } else {
+                input.append((char) ch);
+                terminal.writer().print((char) ch);
+                terminal.writer().flush();
+            }
+        }
+    }
+
+    private static void completeBuiltin(StringBuilder input, Terminal terminal) {
+        if (input.toString().trim().contains(" ")) {
+            return;
+        }
+
+        String prefix = input.toString();
+        String match = null;
+        for (String builtin : List.of("echo", "exit")) {
+            if (builtin.startsWith(prefix)) {
+                if (match != null) {
+                    return;
+                }
+                match = builtin;
+            }
+        }
+
+        if (match != null) {
+            String completion = match.substring(prefix.length()) + " ";
+            input.append(completion);
+            terminal.writer().print(completion);
+            terminal.writer().flush();
         }
     }
 
