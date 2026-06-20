@@ -86,6 +86,8 @@ public class Main {
                     }
                 } else if (parts.size() > 3 && parts.get(1).equals("-C")) {
                     completionSpecs.put(parts.get(3), parts.get(2));
+                } else if (parts.size() > 2 && parts.get(1).equals("-r")) {
+                    completionSpecs.remove(parts.get(2));
                 }
             }
 
