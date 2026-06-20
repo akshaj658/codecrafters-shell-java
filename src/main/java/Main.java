@@ -224,8 +224,22 @@ public class Main {
             prefixStart--;
         }
 
-        String prefix = input.substring(prefixStart);
-        File[] files = currentDirectory.listFiles();
+        String token = input.substring(prefixStart);
+        int pathSeparatorIndex = token.lastIndexOf('/');
+        String pathPrefix = "";
+        String namePrefix = token;
+        File searchDirectory = currentDirectory;
+
+        if (pathSeparatorIndex != -1) {
+            pathPrefix = token.substring(0, pathSeparatorIndex + 1);
+            namePrefix = token.substring(pathSeparatorIndex + 1);
+            searchDirectory = new File(pathPrefix);
+            if (!searchDirectory.isAbsolute()) {
+                searchDirectory = new File(currentDirectory, pathPrefix);
+            }
+        }
+
+        File[] files = searchDirectory.listFiles();
         if (files == null) {
             terminal.writer().print('\007');
             terminal.writer().flush();
@@ -234,7 +248,7 @@ public class Main {
 
         String match = null;
         for (File file : files) {
-            if (file.getName().startsWith(prefix)) {
+            if (file.getName().startsWith(namePrefix)) {
                 if (match != null) {
                     terminal.writer().print('\007');
                     terminal.writer().flush();
@@ -250,7 +264,8 @@ public class Main {
             return;
         }
 
-        String completion = match.substring(prefix.length()) + " ";
+        String completedToken = pathPrefix + match;
+        String completion = completedToken.substring(token.length()) + " ";
         input.append(completion);
         terminal.writer().print(completion);
         terminal.writer().flush();
