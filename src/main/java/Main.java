@@ -114,7 +114,7 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Find the last two running job indices
+                // Find the last two running job indices for markers
                 int currentIndex = -1;  // most recent (+)
                 int previousIndex = -1; // second most recent (-)
                 for (int i = jobsList.size() - 1; i >= 0; i--) {
@@ -128,6 +128,7 @@ public class Main {
                     }
                 }
 
+                List<Job> doneJobs = new ArrayList<>();
                 for (int i = 0; i < jobsList.size(); i++) {
                     Job job = jobsList.get(i);
                     if (job.process.isAlive()) {
@@ -136,8 +137,15 @@ public class Main {
                         else if (i == previousIndex) marker = "-";
                         else marker = " ";
                         writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
+                    } else {
+                        // Job has exited - show as Done (strip trailing " &" from command)
+                        String marker = (i == currentIndex || (currentIndex == -1 && i == jobsList.size() - 1)) ? "+" : " ";
+                        String doneCommand = job.command.endsWith(" &") ? job.command.substring(0, job.command.length() - 2) : job.command;
+                        writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Done", doneCommand), stdoutRedirect, appendStdout);
+                        doneJobs.add(job);
                     }
                 }
+                jobsList.removeAll(doneJobs);
             }
 
             else if (command.equals("cd") && parts.size() > 1) {
