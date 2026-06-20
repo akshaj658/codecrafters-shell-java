@@ -120,7 +120,12 @@ public class Main {
         for (int i = 0; i < input.length(); i++) {
             char c = input.charAt(i);
 
-            if (c == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
+            if (c == '\\' && inDoubleQuotes && i + 1 < input.length()
+                    && (input.charAt(i + 1) == '"' || input.charAt(i + 1) == '\\')) {
+                current.append(input.charAt(i + 1));
+                hasCurrent = true;
+                i++;
+            } else if (c == '\\' && !inSingleQuotes && !inDoubleQuotes && i + 1 < input.length()) {
                 current.append(input.charAt(i + 1));
                 hasCurrent = true;
                 i++;
