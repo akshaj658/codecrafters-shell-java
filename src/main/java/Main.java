@@ -18,7 +18,7 @@ public class Main {
 
         try {
             while (true) {
-            String input = readInputLine(terminal);
+            String input = readInputLine(terminal, currentDirectory);
             if (input == null) {
                 break;
             }
@@ -171,7 +171,7 @@ public class Main {
         }
     }
 
-    private static String readInputLine(Terminal terminal) throws IOException {
+    private static String readInputLine(Terminal terminal, File currentDirectory) throws IOException {
         StringBuilder input = new StringBuilder();
         String pendingCompletionPrefix = null;
         terminal.writer().print("$ ");
@@ -187,7 +187,12 @@ public class Main {
                 terminal.writer().flush();
                 return input.toString();
             } else if (ch == '\t') {
-                pendingCompletionPrefix = completeCommand(input, terminal, pendingCompletionPrefix);
+                if (containsWhitespace(input)) {
+                    completeFilename(input, terminal, currentDirectory);
+                    pendingCompletionPrefix = null;
+                } else {
+                    pendingCompletionPrefix = completeCommand(input, terminal, pendingCompletionPrefix);
+                }
             } else if (ch == 127 || ch == 8) {
                 if (input.length() > 0) {
                     input.deleteCharAt(input.length() - 1);
@@ -204,13 +209,54 @@ public class Main {
         }
     }
 
-    private static String completeCommand(StringBuilder input, Terminal terminal, String pendingCompletionPrefix) {
+    private static boolean containsWhitespace(StringBuilder input) {
         for (int i = 0; i < input.length(); i++) {
             if (Character.isWhitespace(input.charAt(i))) {
-                return null;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void completeFilename(StringBuilder input, Terminal terminal, File currentDirectory) {
+        int prefixStart = input.length();
+        while (prefixStart > 0 && !Character.isWhitespace(input.charAt(prefixStart - 1))) {
+            prefixStart--;
+        }
+
+        String prefix = input.substring(prefixStart);
+        File[] files = currentDirectory.listFiles();
+        if (files == null) {
+            terminal.writer().print('\007');
+            terminal.writer().flush();
+            return;
+        }
+
+        String match = null;
+        for (File file : files) {
+            if (file.getName().startsWith(prefix)) {
+                if (match != null) {
+                    terminal.writer().print('\007');
+                    terminal.writer().flush();
+                    return;
+                }
+                match = file.getName();
             }
         }
 
+        if (match == null) {
+            terminal.writer().print('\007');
+            terminal.writer().flush();
+            return;
+        }
+
+        String completion = match.substring(prefix.length()) + " ";
+        input.append(completion);
+        terminal.writer().print(completion);
+        terminal.writer().flush();
+    }
+
+    private static String completeCommand(StringBuilder input, Terminal terminal, String pendingCompletionPrefix) {
         if (input.isEmpty()) {
             return null;
         }
