@@ -4,10 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import org.jline.reader.Candidate;
 import org.jline.reader.Completer;
+import org.jline.reader.CompletingParsedLine;
 import org.jline.reader.EndOfFileException;
 import org.jline.reader.LineReader;
 import org.jline.reader.LineReaderBuilder;
-import org.jline.reader.ParsedLine;
 import org.jline.reader.Parser;
 import org.jline.reader.Parser.ParseContext;
 import org.jline.reader.UserInterruptException;
@@ -188,8 +188,8 @@ public class Main {
 
     private static class RawParser implements Parser {
         @Override
-        public ParsedLine parse(String line, int cursor, ParseContext context) {
-            return new ParsedLine() {
+        public CompletingParsedLine parse(String line, int cursor, ParseContext context) {
+            return new CompletingParsedLine() {
                 @Override
                 public String word() {
                     int start = wordCursorStart(line, cursor);
@@ -219,6 +219,26 @@ public class Main {
                 @Override
                 public int cursor() {
                     return cursor;
+                }
+
+                @Override
+                public CharSequence escape(CharSequence candidate, boolean complete) {
+                    return candidate;
+                }
+
+                @Override
+                public int rawWordCursor() {
+                    return wordCursor();
+                }
+
+                @Override
+                public int rawWordLength() {
+                    int start = wordCursorStart(line, cursor);
+                    int end = cursor;
+                    while (end < line.length() && !Character.isWhitespace(line.charAt(end))) {
+                        end++;
+                    }
+                    return end - start;
                 }
             };
         }
