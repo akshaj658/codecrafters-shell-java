@@ -1,11 +1,17 @@
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -201,39 +207,187 @@ public class Main {
                 }
                 segments.add(new ArrayList<>(parts.subList(segStart, parts.size())));
 
-                List<ProcessBuilder> builders = new ArrayList<>();
-                for (int i = 0; i < segments.size(); i++) {
-                    List<String> seg = segments.get(i);
-                    ProcessBuilder pb = new ProcessBuilder(seg);
-                    pb.directory(currentDirectory);
-                    if (i == 0) {
-                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
-                    }
-                    if (i == segments.size() - 1) {
-                        // Last segment: apply any output redirection
-                        if (stdoutRedirect == null) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                        } else if (appendStdout) {
-                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirect));
-                        } else {
-                            pb.redirectOutput(stdoutRedirect);
-                        }
-                        if (stderrRedirect == null) {
-                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        } else if (appendStderr) {
-                            pb.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirect));
-                        } else {
-                            pb.redirectError(stderrRedirect);
-                        }
-                    } else {
-                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                    }
-                    builders.add(pb);
-                }
+                Set<String> builtinNames = new HashSet<>(Arrays.asList(
+                    "echo", "type", "pwd", "cd", "exit", "jobs", "complete"));
+                boolean hasBuiltin = segments.stream()
+                    .anyMatch(s -> !s.isEmpty() && builtinNames.contains(s.get(0)));
 
-                List<Process> processes = ProcessBuilder.startPipeline(builders);
-                // Wait for the last process to finish
-                processes.get(processes.size() - 1).waitFor();
+                if (!hasBuiltin) {
+                    // All external: use efficient OS-level pipeline
+                    List<ProcessBuilder> builders = new ArrayList<>();
+                    for (int i = 0; i < segments.size(); i++) {
+                        List<String> seg = segments.get(i);
+                        ProcessBuilder pb = new ProcessBuilder(seg);
+                        pb.directory(currentDirectory);
+                        if (i == 0) pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                        if (i == segments.size() - 1) {
+                            if (stdoutRedirect == null) pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            else if (appendStdout) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirect));
+                            else pb.redirectOutput(stdoutRedirect);
+                            if (stderrRedirect == null) pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            else if (appendStderr) pb.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirect));
+                            else pb.redirectError(stderrRedirect);
+                        } else {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+                        builders.add(pb);
+                    }
+                    List<Process> procs = ProcessBuilder.startPipeline(builders);
+                    procs.get(procs.size() - 1).waitFor();
+                } else {
+                    // Mixed pipeline with builtins: thread-based approach
+                    int n = segments.size();
+                    PipedInputStream[] pipeIns = new PipedInputStream[n - 1];
+                    PipedOutputStream[] pipeOuts = new PipedOutputStream[n - 1];
+                    for (int i = 0; i < n - 1; i++) {
+                        pipeIns[i] = new PipedInputStream(65536);
+                        pipeOuts[i] = new PipedOutputStream(pipeIns[i]);
+                    }
+
+                    final File fStdoutRedirect = stdoutRedirect;
+                    final boolean fAppendStdout = appendStdout;
+                    final File fStderrRedirect = stderrRedirect;
+                    final boolean fAppendStderr = appendStderr;
+                    final File fCurrentDir = currentDirectory;
+
+                    List<Thread> mainThreads = new ArrayList<>();
+
+                    for (int si = 0; si < n; si++) {
+                        final int idx = si;
+                        final List<String> seg = segments.get(si);
+                        final String segCmd = seg.get(0);
+                        final boolean segIsBuiltin = builtinNames.contains(segCmd);
+                        final InputStream segIn = (si == 0) ? null : pipeIns[si - 1];
+                        final OutputStream segOut = (si < n - 1) ? pipeOuts[si] : null;
+
+                        Thread t = new Thread(() -> {
+                            try {
+                                if (segIsBuiltin) {
+                                    // Determine output stream for this builtin
+                                    OutputStream outOS = segOut;
+                                    if (outOS == null && fStdoutRedirect != null) {
+                                        outOS = new java.io.FileOutputStream(fStdoutRedirect, fAppendStdout);
+                                    }
+                                    PrintStream ps = (outOS != null) ? new PrintStream(outOS) : System.out;
+
+                                    // Drain stdin in a daemon thread (builtins generally ignore it)
+                                    if (segIn != null) {
+                                        final InputStream drain = segIn;
+                                        Thread drainT = new Thread(() -> {
+                                            try {
+                                                byte[] buf = new byte[4096];
+                                                while (drain.read(buf) != -1) {}
+                                                drain.close();
+                                            } catch (IOException ignored) {}
+                                        });
+                                        drainT.setDaemon(true);
+                                        drainT.start();
+                                    }
+
+                                    // Execute the builtin
+                                    if (segCmd.equals("echo")) {
+                                        ps.println(String.join(" ", seg.subList(1, seg.size())));
+                                    } else if (segCmd.equals("type")) {
+                                        if (seg.size() > 1) {
+                                            String arg = seg.get(1);
+                                            if (builtinNames.contains(arg)) {
+                                                ps.println(arg + " is a shell builtin");
+                                            } else {
+                                                String pathEnv = System.getenv("PATH");
+                                                boolean found = false;
+                                                for (String dir : pathEnv.split(File.pathSeparator)) {
+                                                    File f = new File(dir + File.separator + arg);
+                                                    if (f.exists() && f.canExecute()) {
+                                                        ps.println(arg + " is " + f.getPath());
+                                                        found = true;
+                                                        break;
+                                                    }
+                                                }
+                                                if (!found) ps.println(arg + ": not found");
+                                            }
+                                        }
+                                    } else if (segCmd.equals("pwd")) {
+                                        ps.println(fCurrentDir.getPath());
+                                    }
+
+                                    ps.flush();
+                                    if (segOut != null) segOut.close();
+                                } else {
+                                    // External command
+                                    ProcessBuilder pb = new ProcessBuilder(seg);
+                                    pb.directory(fCurrentDir);
+
+                                    if (segIn == null) {
+                                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                                    } else {
+                                        pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                                    }
+                                    if (segOut == null) {
+                                        // Last segment: apply output redirection
+                                        if (fStdoutRedirect == null) pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                        else if (fAppendStdout) pb.redirectOutput(ProcessBuilder.Redirect.appendTo(fStdoutRedirect));
+                                        else pb.redirectOutput(fStdoutRedirect);
+                                        if (fStderrRedirect == null) pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                        else if (fAppendStderr) pb.redirectError(ProcessBuilder.Redirect.appendTo(fStderrRedirect));
+                                        else pb.redirectError(fStderrRedirect);
+                                    } else {
+                                        pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                    }
+
+                                    Process p = pb.start();
+
+                                    // Bridge: segIn -> process stdin
+                                    if (segIn != null) {
+                                        final InputStream bridgeIn = segIn;
+                                        final OutputStream procStdin = p.getOutputStream();
+                                        Thread bt = new Thread(() -> {
+                                            try {
+                                                byte[] buf = new byte[8192];
+                                                int len;
+                                                while ((len = bridgeIn.read(buf)) != -1) {
+                                                    procStdin.write(buf, 0, len);
+                                                    procStdin.flush();
+                                                }
+                                                procStdin.close();
+                                            } catch (IOException e) {
+                                                try { procStdin.close(); } catch (IOException ex) {}
+                                            }
+                                        });
+                                        bt.setDaemon(true);
+                                        bt.start();
+                                    }
+
+                                    // Bridge: process stdout -> segOut
+                                    if (segOut != null) {
+                                        final InputStream procOut = p.getInputStream();
+                                        final OutputStream bridgeOut = segOut;
+                                        Thread bt = new Thread(() -> {
+                                            try {
+                                                byte[] buf = new byte[8192];
+                                                int len;
+                                                while ((len = procOut.read(buf)) != -1) {
+                                                    bridgeOut.write(buf, 0, len);
+                                                }
+                                                bridgeOut.close();
+                                            } catch (IOException e) {
+                                                try { bridgeOut.close(); } catch (IOException ex) {}
+                                            }
+                                        });
+                                        bt.setDaemon(true);
+                                        bt.start();
+                                    }
+
+                                    p.waitFor();
+                                }
+                            } catch (Exception ignored) {}
+                        });
+                        mainThreads.add(t);
+                        t.start();
+                    }
+
+                    for (Thread t : mainThreads) t.join();
+                }
             }
 
             else {
