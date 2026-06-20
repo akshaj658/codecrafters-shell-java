@@ -91,6 +91,10 @@ public class Main {
                 }
             }
 
+            else if (command.equals("jobs")) {
+                // Empty implementation
+            }
+
             else if (command.equals("cd") && parts.size() > 1) {
                 String arg = parts.get(1);
                 File nextDirectory;
@@ -114,7 +118,7 @@ public class Main {
             else if (command.equals("type") && parts.size() > 1) {
                 String arg = parts.get(1);
 
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete")) {
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd") || arg.equals("complete") || arg.equals("jobs")) {
                     writeOutput(arg + " is a shell builtin", stdoutRedirect, appendStdout);
                 } else {
                     String pathEnv = System.getenv("PATH");
