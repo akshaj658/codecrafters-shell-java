@@ -1,4 +1,6 @@
 import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
 
 public class Main {
@@ -9,21 +11,28 @@ public class Main {
         while (true) {
             System.out.print("$ ");
             String input = sc.nextLine();
+            List<String> parts = parseArguments(input);
 
-            if (input.equals("exit")) {
+            if (parts.isEmpty()) {
+                continue;
+            }
+
+            String command = parts.get(0);
+
+            if (command.equals("exit")) {
                 break;
             }
 
-            else if (input.startsWith("echo ")) {
-                System.out.println(input.substring(5));
+            else if (command.equals("echo")) {
+                System.out.println(String.join(" ", parts.subList(1, parts.size())));
             }
 
-            else if (input.equals("pwd")) {
+            else if (command.equals("pwd")) {
                 System.out.println(currentDirectory.getPath());
             }
 
-            else if (input.startsWith("cd ")) {
-                String arg = input.substring(3);
+            else if (command.equals("cd") && parts.size() > 1) {
+                String arg = parts.get(1);
                 File nextDirectory;
                 if (arg.equals("~")) {
                     nextDirectory = new File(System.getenv("HOME"));
@@ -42,8 +51,8 @@ public class Main {
                 }
             }
 
-            else if (input.startsWith("type ")) {
-                String arg = input.substring(5);
+            else if (command.equals("type") && parts.size() > 1) {
+                String arg = parts.get(1);
 
                 if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd") || arg.equals("cd")) {
                     System.out.println(arg + " is a shell builtin");
@@ -71,9 +80,6 @@ public class Main {
             }
 
             else {
-                String[] parts = input.split(" ");
-                String command = parts[0];
-
                 String pathEnv = System.getenv("PATH");
                 String[] dirs = pathEnv.split(File.pathSeparator);
 
@@ -102,5 +108,36 @@ public class Main {
                 }
             }
         }
+    }
+
+    private static List<String> parseArguments(String input) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+        boolean hasCurrent = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                hasCurrent = true;
+            } else if (Character.isWhitespace(c) && !inSingleQuotes) {
+                if (hasCurrent) {
+                    parts.add(current.toString());
+                    current.setLength(0);
+                    hasCurrent = false;
+                }
+            } else {
+                current.append(c);
+                hasCurrent = true;
+            }
+        }
+
+        if (hasCurrent) {
+            parts.add(current.toString());
+        }
+
+        return parts;
     }
 }
