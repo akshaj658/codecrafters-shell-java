@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
@@ -124,6 +125,10 @@ public class Main {
                     if (i == lastIdx) marker = "+";
                     else if (i == secondLastIdx) marker = "-";
                     else marker = " ";
+                    // Brief wait to catch processes that just exited
+                    if (job.process.isAlive()) {
+                        try { job.process.waitFor(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+                    }
                     if (job.process.isAlive()) {
                         writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
                     } else {
@@ -293,6 +298,9 @@ public class Main {
         List<Job> doneJobs = new ArrayList<>();
         for (int i = 0; i < jobsList.size(); i++) {
             Job job = jobsList.get(i);
+            if (job.process.isAlive()) {
+                try { job.process.waitFor(50, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+            }
             if (!job.process.isAlive()) {
                 String marker;
                 if (i == lastIdx) marker = "+";
