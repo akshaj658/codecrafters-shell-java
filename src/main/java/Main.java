@@ -1,5 +1,7 @@
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -21,7 +23,7 @@ public class Main {
 
         try {
             while (true) {
-            String input = readInputLine(terminal, currentDirectory);
+            String input = readInputLine(terminal, currentDirectory, completionSpecs);
             if (input == null) {
                 break;
             }
@@ -188,7 +190,7 @@ public class Main {
         }
     }
 
-    private static String readInputLine(Terminal terminal, File currentDirectory) throws IOException {
+    private static String readInputLine(Terminal terminal, File currentDirectory, Map<String, String> completionSpecs) throws Exception {
         StringBuilder input = new StringBuilder();
         String pendingCompletionPrefix = null;
         String pendingFilenamePrefix = null;
@@ -206,7 +208,11 @@ public class Main {
                 return input.toString();
             } else if (ch == '\t') {
                 if (containsWhitespace(input)) {
-                    pendingFilenamePrefix = completeFilename(input, terminal, currentDirectory, pendingFilenamePrefix);
+                    if (completeRegistered(input, terminal, completionSpecs)) {
+                        pendingFilenamePrefix = null;
+                    } else {
+                        pendingFilenamePrefix = completeFilename(input, terminal, currentDirectory, pendingFilenamePrefix);
+                    }
                     pendingCompletionPrefix = null;
                 } else {
                     pendingCompletionPrefix = completeCommand(input, terminal, pendingCompletionPrefix);
@@ -228,6 +234,44 @@ public class Main {
                 pendingFilenamePrefix = null;
             }
         }
+    }
+
+    private static boolean completeRegistered(StringBuilder input, Terminal terminal, Map<String, String> completionSpecs) throws Exception {
+        String text = input.toString();
+        if (!text.endsWith(" ")) {
+            return false;
+        }
+
+        List<String> parts = parseArguments(text);
+        if (parts.size() != 1) {
+            return false;
+        }
+
+        String completerScript = completionSpecs.get(parts.get(0));
+        if (completerScript == null) {
+            return false;
+        }
+
+        Process process = new ProcessBuilder(completerScript)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start();
+        String candidate;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            candidate = reader.readLine();
+        }
+        process.waitFor();
+
+        if (candidate == null || candidate.isEmpty()) {
+            terminal.writer().print('\007');
+            terminal.writer().flush();
+            return true;
+        }
+
+        String completion = candidate + " ";
+        input.append(completion);
+        terminal.writer().print(completion);
+        terminal.writer().flush();
+        return true;
     }
 
     private static boolean containsWhitespace(StringBuilder input) {
