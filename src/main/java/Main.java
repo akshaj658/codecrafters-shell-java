@@ -199,7 +199,13 @@ public class Main {
     }
 
     private static void completeBuiltin(StringBuilder input, Terminal terminal) {
-        if (input.toString().trim().contains(" ")) {
+        for (int i = 0; i < input.length(); i++) {
+            if (Character.isWhitespace(input.charAt(i))) {
+                return;
+            }
+        }
+
+        if (input.isEmpty()) {
             return;
         }
 
@@ -208,6 +214,8 @@ public class Main {
         for (String builtin : List.of("echo", "exit")) {
             if (builtin.startsWith(prefix)) {
                 if (match != null) {
+                    terminal.writer().print('\007');
+                    terminal.writer().flush();
                     return;
                 }
                 match = builtin;
@@ -218,6 +226,9 @@ public class Main {
             String completion = match.substring(prefix.length()) + " ";
             input.append(completion);
             terminal.writer().print(completion);
+            terminal.writer().flush();
+        } else {
+            terminal.writer().print('\007');
             terminal.writer().flush();
         }
     }
