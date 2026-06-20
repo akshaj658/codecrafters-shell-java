@@ -40,7 +40,7 @@ public class Main {
 
         try {
             while (true) {
-            String input = readInputLine(terminal, currentDirectory, completionSpecs);
+            String input = readInputLine(terminal, currentDirectory, completionSpecs, jobsList);
             if (input == null) {
                 break;
             }
@@ -114,28 +114,17 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                // Markers are based on position in the full current list:
-                // highest index = "+", second highest = "-", rest = " "
+                reapJobs(jobsList, null);
                 int lastIdx = jobsList.size() - 1;
                 int secondLastIdx = jobsList.size() - 2;
-
-                List<Job> doneJobs = new ArrayList<>();
                 for (int i = 0; i < jobsList.size(); i++) {
                     Job job = jobsList.get(i);
                     String marker;
                     if (i == lastIdx) marker = "+";
                     else if (i == secondLastIdx) marker = "-";
                     else marker = " ";
-
-                    if (job.process.isAlive()) {
-                        writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
-                    } else {
-                        String doneCommand = job.command.endsWith(" &") ? job.command.substring(0, job.command.length() - 2) : job.command;
-                        writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Done", doneCommand), stdoutRedirect, appendStdout);
-                        doneJobs.add(job);
-                    }
+                    writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
                 }
-                jobsList.removeAll(doneJobs);
             }
 
             else if (command.equals("cd") && parts.size() > 1) {
@@ -243,16 +232,42 @@ public class Main {
         }
     }
 
+    private static void reapJobs(List<Job> jobsList, Terminal terminal) {
+        int lastIdx = jobsList.size() - 1;
+        int secondLastIdx = jobsList.size() - 2;
+        List<Job> doneJobs = new ArrayList<>();
+        for (int i = 0; i < jobsList.size(); i++) {
+            Job job = jobsList.get(i);
+            if (!job.process.isAlive()) {
+                String marker;
+                if (i == lastIdx) marker = "+";
+                else if (i == secondLastIdx) marker = "-";
+                else marker = " ";
+                String doneCommand = job.command.endsWith(" &") ? job.command.substring(0, job.command.length() - 2) : job.command;
+                String line = String.format("[%d]%s  %-24s%s", job.id, marker, "Done", doneCommand);
+                if (terminal != null) {
+                    terminal.writer().println(line);
+                    terminal.writer().flush();
+                } else {
+                    System.out.println(line);
+                }
+                doneJobs.add(job);
+            }
+        }
+        jobsList.removeAll(doneJobs);
+    }
+
     private static void createOrTruncateFile(File file, boolean append) throws Exception {
         try (PrintStream ignored = new PrintStream(new java.io.FileOutputStream(file, append))) {
         }
     }
 
-    private static String readInputLine(Terminal terminal, File currentDirectory, Map<String, String> completionSpecs) throws Exception {
+    private static String readInputLine(Terminal terminal, File currentDirectory, Map<String, String> completionSpecs, List<Job> jobsList) throws Exception {
         StringBuilder input = new StringBuilder();
         String pendingCompletionPrefix = null;
         String pendingFilenamePrefix = null;
         String pendingRegisteredPrefix = null;
+        reapJobs(jobsList, terminal);
         terminal.writer().print("$ ");
         terminal.writer().flush();
 
