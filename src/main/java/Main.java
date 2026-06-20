@@ -16,16 +16,18 @@ public class Main {
             File stdoutRedirect = null;
             boolean appendStdout = false;
             File stderrRedirect = null;
+            boolean appendStderr = false;
 
             for (int i = 0; i < parts.size() - 1; i++) {
                 String part = parts.get(i);
-                if (part.equals(">") || part.equals("1>") || part.equals("2>") || part.equals(">>") || part.equals("1>>")) {
+                if (part.equals(">") || part.equals("1>") || part.equals("2>") || part.equals(">>") || part.equals("1>>") || part.equals("2>>")) {
                     File redirectTarget = new File(parts.get(i + 1));
                     if (!redirectTarget.isAbsolute()) {
                         redirectTarget = new File(currentDirectory, parts.get(i + 1));
                     }
-                    if (part.equals("2>")) {
+                    if (part.equals("2>") || part.equals("2>>")) {
                         stderrRedirect = redirectTarget;
+                        appendStderr = part.equals("2>>");
                     } else {
                         stdoutRedirect = redirectTarget;
                         appendStdout = part.equals(">>") || part.equals("1>>");
@@ -37,7 +39,7 @@ public class Main {
             }
 
             if (stderrRedirect != null) {
-                truncateFile(stderrRedirect);
+                createOrTruncateFile(stderrRedirect, appendStderr);
             }
 
             if (parts.isEmpty()) {
@@ -131,6 +133,8 @@ public class Main {
                         }
                         if (stderrRedirect == null) {
                             pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else if (appendStderr) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirect));
                         } else {
                             pb.redirectError(stderrRedirect);
                         }
@@ -149,8 +153,8 @@ public class Main {
         }
     }
 
-    private static void truncateFile(File file) throws Exception {
-        try (PrintStream ignored = new PrintStream(file)) {
+    private static void createOrTruncateFile(File file, boolean append) throws Exception {
+        try (PrintStream ignored = new PrintStream(new java.io.FileOutputStream(file, append))) {
         }
     }
 
