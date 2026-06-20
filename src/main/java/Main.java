@@ -262,8 +262,8 @@ public class Main {
         String currentWord = input.substring(prefixStart);
         String previousWord = "";
         if (!text.endsWith(" ") && parts.size() > 1) {
-            previousWord = parts.size() > 2 ? parts.get(parts.size() - 2) : "";
-        } else if (text.endsWith(" ") && parts.size() > 1) {
+            previousWord = parts.get(parts.size() - 2);
+        } else if (text.endsWith(" ") && parts.size() > 0) {
             previousWord = parts.get(parts.size() - 1);
         }
 
