@@ -232,6 +232,17 @@ public class Main {
             return null;
         }
 
+        if (matches.size() > 1) {
+            String commonPrefix = longestCommonPrefix(matches);
+            if (commonPrefix.length() > prefix.length()) {
+                String completion = commonPrefix.substring(prefix.length());
+                input.append(completion);
+                terminal.writer().print(completion);
+                terminal.writer().flush();
+                return null;
+            }
+        }
+
         if (matches.size() > 1 && prefix.equals(pendingCompletionPrefix)) {
             Collections.sort(matches);
             terminal.writer().println();
@@ -244,6 +255,21 @@ public class Main {
         terminal.writer().print('\007');
         terminal.writer().flush();
         return matches.size() > 1 ? prefix : null;
+    }
+
+    private static String longestCommonPrefix(List<String> values) {
+        if (values.isEmpty()) {
+            return "";
+        }
+
+        String prefix = values.get(0);
+        for (String value : values) {
+            while (!value.startsWith(prefix)) {
+                prefix = prefix.substring(0, prefix.length() - 1);
+            }
+        }
+
+        return prefix;
     }
 
     private static Set<String> completionCandidates() {
