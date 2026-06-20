@@ -2,16 +2,45 @@ import java.io.File;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Scanner;
+import org.jline.reader.Candidate;
+import org.jline.reader.Completer;
+import org.jline.reader.EndOfFileException;
+import org.jline.reader.LineReader;
+import org.jline.reader.LineReaderBuilder;
+import org.jline.reader.UserInterruptException;
+import org.jline.terminal.Terminal;
+import org.jline.terminal.TerminalBuilder;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        Scanner sc = new Scanner(System.in);
+        Completer builtinCompleter = (reader, line, candidates) -> {
+            if (line.wordIndex() != 0) {
+                return;
+            }
+
+            String word = line.word();
+            for (String builtin : List.of("echo", "exit")) {
+                if (builtin.startsWith(word)) {
+                    candidates.add(new Candidate(builtin, builtin, null, null, " ", null, true));
+                }
+            }
+        };
+        Terminal terminal = TerminalBuilder.builder().system(true).build();
+        LineReader lineReader = LineReaderBuilder.builder()
+                .terminal(terminal)
+                .completer(builtinCompleter)
+                .build();
         File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
 
         while (true) {
-            System.out.print("$ ");
-            String input = sc.nextLine();
+            String input;
+            try {
+                input = lineReader.readLine("$ ");
+            } catch (UserInterruptException e) {
+                continue;
+            } catch (EndOfFileException e) {
+                break;
+            }
             List<String> parts = parseArguments(input);
             File stdoutRedirect = null;
             boolean appendStdout = false;
