@@ -2,7 +2,9 @@ import java.io.File;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.jline.terminal.Attributes;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
@@ -211,14 +213,14 @@ public class Main {
 
         String prefix = input.toString();
         String match = null;
-        for (String builtin : List.of("echo", "exit")) {
-            if (builtin.startsWith(prefix)) {
+        for (String command : completionCandidates()) {
+            if (command.startsWith(prefix)) {
                 if (match != null) {
                     terminal.writer().print('\007');
                     terminal.writer().flush();
                     return;
                 }
-                match = builtin;
+                match = command;
             }
         }
 
@@ -231,6 +233,30 @@ public class Main {
             terminal.writer().print('\007');
             terminal.writer().flush();
         }
+    }
+
+    private static Set<String> completionCandidates() {
+        Set<String> candidates = new LinkedHashSet<>(List.of("echo", "exit"));
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null || pathEnv.isEmpty()) {
+            return candidates;
+        }
+
+        for (String dir : pathEnv.split(File.pathSeparator)) {
+            File directory = new File(dir);
+            File[] files = directory.listFiles();
+            if (files == null) {
+                continue;
+            }
+
+            for (File file : files) {
+                if (file.isFile() && file.canExecute()) {
+                    candidates.add(file.getName());
+                }
+            }
+        }
+
+        return candidates;
     }
 
     private static void writeOutput(String output, File stdoutRedirect, boolean append) throws Exception {
