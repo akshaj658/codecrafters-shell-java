@@ -17,10 +17,14 @@ public class Main {
                 System.out.println(input.substring(5));
             }
 
+            else if (input.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+            }
+
             else if (input.startsWith("type ")) {
                 String arg = input.substring(5);
 
-                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type")) {
+                if (arg.equals("echo") || arg.equals("exit") || arg.equals("type") || arg.equals("pwd")) {
                     System.out.println(arg + " is a shell builtin");
                 } else {
                     String pathEnv = System.getenv("PATH");
