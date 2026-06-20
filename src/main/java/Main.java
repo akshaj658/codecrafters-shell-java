@@ -71,7 +71,9 @@ public class Main {
             }
 
             else if (command.equals("complete")) {
-                // Registration behavior is added in a later stage.
+                if (parts.size() > 2 && parts.get(1).equals("-p")) {
+                    writeOutput("complete: " + parts.get(2) + ": no completion specification", stdoutRedirect, appendStdout);
+                }
             }
 
             else if (command.equals("cd") && parts.size() > 1) {
