@@ -114,17 +114,25 @@ public class Main {
             }
 
             else if (command.equals("jobs")) {
-                reapJobs(jobsList, null);
+                // Markers based on full current list position
                 int lastIdx = jobsList.size() - 1;
                 int secondLastIdx = jobsList.size() - 2;
+                List<Job> doneJobs = new ArrayList<>();
                 for (int i = 0; i < jobsList.size(); i++) {
                     Job job = jobsList.get(i);
                     String marker;
                     if (i == lastIdx) marker = "+";
                     else if (i == secondLastIdx) marker = "-";
                     else marker = " ";
-                    writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
+                    if (job.process.isAlive()) {
+                        writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Running", job.command), stdoutRedirect, appendStdout);
+                    } else {
+                        String doneCommand = job.command.endsWith(" &") ? job.command.substring(0, job.command.length() - 2) : job.command;
+                        writeOutput(String.format("[%d]%s  %-24s%s", job.id, marker, "Done", doneCommand), stdoutRedirect, appendStdout);
+                        doneJobs.add(job);
+                    }
                 }
+                jobsList.removeAll(doneJobs);
             }
 
             else if (command.equals("cd") && parts.size() > 1) {
