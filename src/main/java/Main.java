@@ -15,11 +15,28 @@ import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
 public class Main {
+    static class Job {
+        int id;
+        long pid;
+        String command;
+        String status;
+        Process process;
+
+        Job(int id, long pid, String command, String status, Process process) {
+            this.id = id;
+            this.pid = pid;
+            this.command = command;
+            this.status = status;
+            this.process = process;
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Terminal terminal = TerminalBuilder.builder().system(true).build();
         Attributes originalAttributes = terminal.enterRawMode();
         File currentDirectory = new File(System.getProperty("user.dir")).getAbsoluteFile();
         Map<String, String> completionSpecs = new HashMap<>();
+        List<Job> jobsList = new ArrayList<>();
 
         try {
             while (true) {
@@ -28,6 +45,11 @@ public class Main {
                 break;
             }
             List<String> parts = parseArguments(input);
+            boolean isBackground = false;
+            if (!parts.isEmpty() && parts.get(parts.size() - 1).equals("&")) {
+                isBackground = true;
+                parts.remove(parts.size() - 1);
+            }
             File stdoutRedirect = null;
             boolean appendStdout = false;
             File stderrRedirect = null;
@@ -137,6 +159,7 @@ public class Main {
                         }
                     }
 
+
                     if (!found) {
                         System.out.println(arg + ": not found");
                     }
@@ -175,7 +198,15 @@ public class Main {
                         }
 
                         Process process = pb.start();
-                        process.waitFor();
+                        if (isBackground) {
+                            long pid = process.pid();
+                            int jobNumber = jobsList.size() + 1;
+                            String commandString = String.join(" ", parts);
+                            jobsList.add(new Job(jobNumber, pid, commandString, "Running", process));
+                            System.out.println("[" + jobNumber + "] " + pid);
+                        } else {
+                            process.waitFor();
+                        }
 
                         break;
                     }
