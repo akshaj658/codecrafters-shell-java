@@ -184,6 +184,53 @@ public class Main {
                 }
             }
 
+            else if (parts.contains("|")) {
+                // Split at | tokens into command segments
+                List<List<String>> segments = new ArrayList<>();
+                int segStart = 0;
+                for (int i = 0; i < parts.size(); i++) {
+                    if (parts.get(i).equals("|")) {
+                        segments.add(new ArrayList<>(parts.subList(segStart, i)));
+                        segStart = i + 1;
+                    }
+                }
+                segments.add(new ArrayList<>(parts.subList(segStart, parts.size())));
+
+                List<ProcessBuilder> builders = new ArrayList<>();
+                for (int i = 0; i < segments.size(); i++) {
+                    List<String> seg = segments.get(i);
+                    ProcessBuilder pb = new ProcessBuilder(seg);
+                    pb.directory(currentDirectory);
+                    if (i == 0) {
+                        pb.redirectInput(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    if (i == segments.size() - 1) {
+                        // Last segment: apply any output redirection
+                        if (stdoutRedirect == null) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        } else if (appendStdout) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(stdoutRedirect));
+                        } else {
+                            pb.redirectOutput(stdoutRedirect);
+                        }
+                        if (stderrRedirect == null) {
+                            pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        } else if (appendStderr) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(stderrRedirect));
+                        } else {
+                            pb.redirectError(stderrRedirect);
+                        }
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
+                    builders.add(pb);
+                }
+
+                List<Process> processes = ProcessBuilder.startPipeline(builders);
+                // Wait for the last process to finish
+                processes.get(processes.size() - 1).waitFor();
+            }
+
             else {
                 String pathEnv = System.getenv("PATH");
                 String[] dirs = pathEnv.split(File.pathSeparator);
