@@ -174,6 +174,7 @@ public class Main {
     private static String readInputLine(Terminal terminal, File currentDirectory) throws IOException {
         StringBuilder input = new StringBuilder();
         String pendingCompletionPrefix = null;
+        String pendingFilenamePrefix = null;
         terminal.writer().print("$ ");
         terminal.writer().flush();
 
@@ -188,10 +189,11 @@ public class Main {
                 return input.toString();
             } else if (ch == '\t') {
                 if (containsWhitespace(input)) {
-                    completeFilename(input, terminal, currentDirectory);
+                    pendingFilenamePrefix = completeFilename(input, terminal, currentDirectory, pendingFilenamePrefix);
                     pendingCompletionPrefix = null;
                 } else {
                     pendingCompletionPrefix = completeCommand(input, terminal, pendingCompletionPrefix);
+                    pendingFilenamePrefix = null;
                 }
             } else if (ch == 127 || ch == 8) {
                 if (input.length() > 0) {
@@ -200,11 +202,13 @@ public class Main {
                     terminal.writer().flush();
                 }
                 pendingCompletionPrefix = null;
+                pendingFilenamePrefix = null;
             } else {
                 input.append((char) ch);
                 terminal.writer().print((char) ch);
                 terminal.writer().flush();
                 pendingCompletionPrefix = null;
+                pendingFilenamePrefix = null;
             }
         }
     }
@@ -218,7 +222,7 @@ public class Main {
         return false;
     }
 
-    private static void completeFilename(StringBuilder input, Terminal terminal, File currentDirectory) {
+    private static String completeFilename(StringBuilder input, Terminal terminal, File currentDirectory, String pendingFilenamePrefix) {
         int prefixStart = input.length();
         while (prefixStart > 0 && !Character.isWhitespace(input.charAt(prefixStart - 1))) {
             prefixStart--;
@@ -243,27 +247,42 @@ public class Main {
         if (files == null) {
             terminal.writer().print('\007');
             terminal.writer().flush();
-            return;
+            return null;
         }
 
-        File match = null;
+        List<File> matches = new ArrayList<>();
         for (File file : files) {
             if (file.getName().startsWith(namePrefix)) {
-                if (match != null) {
-                    terminal.writer().print('\007');
-                    terminal.writer().flush();
-                    return;
-                }
-                match = file;
+                matches.add(file);
             }
         }
 
-        if (match == null) {
+        if (matches.isEmpty()) {
             terminal.writer().print('\007');
             terminal.writer().flush();
-            return;
+            return null;
         }
 
+        if (matches.size() > 1 && token.equals(pendingFilenamePrefix)) {
+            List<String> displayNames = new ArrayList<>();
+            for (File file : matches) {
+                displayNames.add(file.getName() + (file.isDirectory() ? "/" : ""));
+            }
+            Collections.sort(displayNames);
+            terminal.writer().println();
+            terminal.writer().println(String.join("  ", displayNames));
+            terminal.writer().print("$ " + input);
+            terminal.writer().flush();
+            return null;
+        }
+
+        if (matches.size() > 1) {
+            terminal.writer().print('\007');
+            terminal.writer().flush();
+            return token;
+        }
+
+        File match = matches.get(0);
         String completedToken = pathPrefix + match.getName();
         String completion = completedToken.substring(token.length());
         if (match.isDirectory()) {
@@ -274,6 +293,7 @@ public class Main {
         input.append(completion);
         terminal.writer().print(completion);
         terminal.writer().flush();
+        return null;
     }
 
     private static String completeCommand(StringBuilder input, Terminal terminal, String pendingCompletionPrefix) {
