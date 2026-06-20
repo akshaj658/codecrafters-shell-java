@@ -24,7 +24,13 @@ public class Main {
 
             else if (input.startsWith("cd ")) {
                 String arg = input.substring(3);
-                File nextDirectory = new File(arg);
+                File nextDirectory;
+                if (arg.equals("~")) {
+                    nextDirectory = new File(System.getenv("HOME"));
+                } else {
+                    nextDirectory = new File(arg);
+                }
+
                 if (!nextDirectory.isAbsolute()) {
                     nextDirectory = new File(currentDirectory, arg);
                 }
